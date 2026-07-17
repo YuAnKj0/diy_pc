@@ -1,0 +1,57 @@
+# ============================================================
+# DIY 装机系统 Docker Compose 编排
+# 前端(Nginx) + 后端(FastAPI)
+# MySQL 已在虚拟机中独立运行（Docker 容器），此处通过 host 网络访问
+# ============================================================
+services:
+  # 后端服务：Python FastAPI
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: diy-pc-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_HOST=host.docker.internal
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASSWORD=Ykj123456.@MySQL
+      - DB_NAME=diy_pc
+      - DEBUG=false
+    # Linux 下通过 host-gateway 访问宿主机的 MySQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - diy-pc-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # 前端服务：Vue3 + Nginx
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: diy-pc-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - diy-pc-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+networks:
+  diy-pc-net:
+    driver: bridge
